@@ -1,0 +1,848 @@
+/* E-ink first: pure black and white, no CSS animation, no hover, big targets.
+   Rules avoid the inset shorthand, aspect-ratio, min()/max() and flex gap for older WebViews. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  animation: none !important;
+  transition: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #fff;
+  color: #000;
+  font: 700 18px/1.25 system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overflow: hidden;
+}
+
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+button {
+  font: inherit;
+  color: #000;
+  background: #fff;
+  border: 3px solid #000;
+  border-radius: 10px;
+  min-height: 52px;
+  padding: 0 10px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* Immediate tap feedback matters on a slow panel. */
+button:active,
+button.on {
+  background: #000;
+  color: #fff;
+}
+
+button.primary {
+  background: #000;
+  color: #fff;
+}
+
+button.primary:active {
+  background: #fff;
+  color: #000;
+}
+
+button:disabled,
+button.primary:disabled {
+  background: #fff;
+  border-style: dashed;
+  color: #000;
+  opacity: 1;
+  cursor: default;
+}
+
+button:disabled:active {
+  background: #fff;
+  color: #000;
+}
+
+button:focus {
+  outline: none;
+}
+
+button:focus-visible {
+  outline: 3px solid #000;
+  outline-offset: 3px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ---- layout ---------------------------------------------------------- */
+
+#app {
+  --cell: 64px;
+  --head: 46px;
+  --bw: calc(var(--cell) * 7 + 6px);
+  height: 100vh;
+  height: var(--app-h, 100vh);
+  padding: 8px;
+  display: grid;
+  grid-gap: 6px;
+  gap: 6px;
+  justify-content: center;
+  align-content: center;
+}
+
+#app.portrait {
+  grid-template-columns: var(--bw);
+  grid-template-rows: auto auto auto auto auto;
+  grid-template-areas: 'top' 'stage' 'bottom' 'info' 'controls';
+}
+
+#app.landscape {
+  grid-template-columns: var(--bw) minmax(300px, 440px);
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  grid-template-areas: 'stage top' 'stage info' 'stage .' 'stage controls' 'stage bottom';
+}
+
+#player-top {
+  grid-area: top;
+}
+
+#player-bottom {
+  grid-area: bottom;
+}
+
+#stage {
+  grid-area: stage;
+}
+
+#controls {
+  grid-area: controls;
+}
+
+#info {
+  grid-area: info;
+}
+
+#app.landscape #stage {
+  grid-row: 1 / 6;
+  align-self: center;
+}
+
+/* ---- board ----------------------------------------------------------- */
+
+#stage {
+  position: relative;
+  width: var(--bw);
+  touch-action: manipulation;
+}
+
+/* The row above the board: column numbers, and the disc you are about to drop. */
+#heads {
+  display: grid;
+  grid-template-columns: repeat(7, var(--cell));
+  height: var(--head);
+  padding: 0 3px;
+}
+
+.head {
+  position: relative;
+  height: var(--head);
+  line-height: var(--head);
+  text-align: center;
+  font-size: 22px;
+  font-size: calc(var(--head) * 0.46);
+  cursor: pointer;
+}
+
+#board {
+  display: grid;
+  grid-template-columns: repeat(7, var(--cell));
+  grid-template-rows: repeat(6, var(--cell));
+  width: var(--bw);
+  border: 3px solid #000;
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+}
+
+#board.hatch {
+  background-image: repeating-linear-gradient(-45deg, #000 0, #000 1.6px, #fff 1.6px, #fff 7px);
+}
+
+.cell {
+  position: relative;
+  cursor: pointer;
+}
+
+/* A hole, or the disc in it. */
+.cell::before,
+.float::before,
+.head.b::before,
+.head.w::before {
+  content: '';
+  position: absolute;
+  top: 8%;
+  right: 8%;
+  bottom: 8%;
+  left: 8%;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #000;
+  box-shadow: 0 0 0 3px #fff;
+}
+
+#board:not(.hatch) .cell::before {
+  box-shadow: none;
+}
+
+/* Black disc: solid, with a white ring inside. */
+.cell.b::before,
+.float.b::before,
+.head.b::before {
+  background: #000;
+  box-shadow:
+    0 0 0 3px #fff,
+    inset 0 0 0 calc(var(--cell) * 0.1) #000,
+    inset 0 0 0 calc(var(--cell) * 0.1 + 3px) #fff;
+}
+
+/* White disc: a thick black rim and a thin ring inside, so it never looks like an empty hole. */
+.cell.w::before,
+.float.w::before,
+.head.w::before {
+  background: #fff;
+  border: 6px solid #000;
+  border-width: calc(var(--cell) * 0.075);
+  box-shadow:
+    0 0 0 3px #fff,
+    inset 0 0 0 calc(var(--cell) * 0.07) #fff,
+    inset 0 0 0 calc(var(--cell) * 0.07 + 3px) #000;
+}
+
+/* The disc in the row above the board is smaller, to fit. */
+.head.b::before,
+.head.w::before {
+  top: 50%;
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  width: calc(var(--head) * 0.92);
+  height: calc(var(--head) * 0.92);
+  margin: calc(var(--head) * -0.46) 0 0 calc(var(--head) * -0.46);
+}
+
+/* The hint: a heavy frame round the disc waiting above its column. */
+.head.hint::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 4%;
+  bottom: 0;
+  left: 4%;
+  border: 3px solid #000;
+  border-radius: 10px;
+}
+
+/* Where the next disc will land: a dashed hole with a small disc of the right colour. */
+.cell.ghost::before {
+  border: 4px dashed #000;
+  background: #fff;
+}
+
+.cell.ghost::after {
+  content: '';
+  position: absolute;
+  top: 36%;
+  left: 36%;
+  width: 28%;
+  height: 28%;
+  border-radius: 50%;
+  background: #000;
+}
+
+.cell.ghost.gw::after {
+  background: #fff;
+  border: 4px solid #000;
+}
+
+/* Last disc dropped: a dot in the middle. */
+.cell.last::after {
+  content: '';
+  position: absolute;
+  top: 39%;
+  left: 39%;
+  width: 22%;
+  height: 22%;
+  border-radius: 50%;
+  background: #fff;
+  z-index: 2;
+}
+
+.cell.w.last::after {
+  background: #000;
+}
+
+/* Four in a row: an extra outer ring (and a line, drawn in #lines). */
+.cell.b.win::before {
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 0 7px #000,
+    inset 0 0 0 calc(var(--cell) * 0.1) #000,
+    inset 0 0 0 calc(var(--cell) * 0.1 + 3px) #fff;
+}
+
+.cell.w.win::before {
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 0 7px #000,
+    inset 0 0 0 calc(var(--cell) * 0.07) #fff,
+    inset 0 0 0 calc(var(--cell) * 0.07 + 3px) #000;
+}
+
+#lines {
+  position: absolute;
+  left: 3px;
+  top: calc(var(--head) + 3px);
+  width: calc(var(--cell) * 7);
+  height: calc(var(--cell) * 6);
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* A disc on its way down. */
+.float {
+  position: absolute;
+  z-index: 4;
+  width: var(--cell);
+  height: var(--cell);
+  pointer-events: none;
+}
+
+/* ---- player bars ------------------------------------------------------- */
+
+.player {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 3px 12px 3px 8px;
+  border: 3px solid #000;
+  border-radius: 12px;
+  background: #fff;
+  color: #000;
+}
+
+.player > * {
+  margin-right: 10px;
+}
+
+.player > :last-child {
+  margin-right: 0;
+}
+
+.player.active {
+  background: #000;
+  color: #fff;
+}
+
+.player-icon {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.mini-disc {
+  width: 32px;
+  height: 32px;
+}
+
+.player .face {
+  width: 38px;
+  height: 38px;
+  margin-left: 6px;
+  background: #fff;
+  border-radius: 8px;
+}
+
+.player-name {
+  font-size: 21px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* Beside the board the bar is narrow: let the score go under the name rather than cut it. */
+#app.landscape .player {
+  flex-wrap: wrap;
+}
+
+#app.landscape .player-name {
+  flex: none;
+  max-width: 100%;
+}
+
+#app.landscape .player-score {
+  flex: 1 0 auto;
+}
+
+.player-status {
+  font-size: 18px;
+  white-space: nowrap;
+}
+
+.player-status:not(:empty)::before {
+  content: '— ';
+}
+
+.player-score {
+  flex: 1;
+  text-align: right;
+  font-size: 18px;
+  white-space: nowrap;
+}
+
+/* ---- controls ---------------------------------------------------------- */
+
+#controls {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  grid-gap: 6px;
+  gap: 6px;
+}
+
+#controls button {
+  font-size: 20px;
+}
+
+/* ---- last move and messages ----------------------------------------------- */
+
+#info {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  grid-column-gap: 6px;
+  column-gap: 6px;
+  height: 54px;
+}
+
+#replay {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 54px;
+  min-height: 0;
+  padding: 0 12px 0 6px;
+  border-radius: 12px;
+  text-align: left;
+  font-size: 19px;
+}
+
+#replay .chip {
+  flex: none;
+  margin-right: 10px;
+  padding: 5px 9px;
+  border: 2px solid #000;
+  border-radius: 8px;
+  font-size: 16px;
+}
+
+#replay:active .chip {
+  border-color: #fff;
+}
+
+#replay:disabled .chip {
+  display: none;
+}
+
+#last-move,
+#info-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#info-text {
+  display: block;
+  height: 54px;
+  padding: 0 12px;
+  border: 3px solid #000;
+  border-radius: 12px;
+  font-size: 19px;
+  line-height: 48px;
+}
+
+#info.alert #info-text {
+  background: #000;
+  color: #fff;
+}
+
+#info-buttons {
+  display: grid;
+  grid-auto-flow: column;
+  grid-column-gap: 6px;
+  column-gap: 6px;
+}
+
+#info-buttons button {
+  height: 54px;
+  min-width: 84px;
+}
+
+/* Beside the board there is room for the whole sentence. */
+#app.landscape #info,
+#app.landscape #replay,
+#app.landscape #info-text {
+  height: auto;
+  min-height: 54px;
+}
+
+#app.landscape #last-move,
+#app.landscape #info-text {
+  white-space: normal;
+  line-height: 1.3;
+}
+
+#app.landscape #info-text {
+  padding: 12px;
+}
+
+/* ---- modal --------------------------------------------------------------- */
+
+.modal {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  /* No tint: translucent grey dithers badly on e-ink. */
+  background: transparent;
+}
+
+.modal-box {
+  width: 560px;
+  max-width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  background: #fff;
+  border: 4px solid #000;
+  border-radius: 14px;
+  padding: 18px 20px 20px;
+  box-shadow: 8px 8px 0 #000;
+}
+
+.modal h2 {
+  margin: 0 0 10px;
+  font-size: 28px;
+}
+
+.modal-body {
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.modal-body p {
+  margin: 0 0 12px;
+}
+
+.modal-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 11px -5px -5px;
+}
+
+.modal-buttons button {
+  flex: 1 1 140px;
+  min-height: 60px;
+  margin: 5px;
+  font-size: 20px;
+}
+
+.result-face {
+  text-align: center;
+}
+
+.result-avatar {
+  width: 110px;
+  height: 110px;
+}
+
+.rules {
+  margin: 0 0 4px;
+  padding-left: 24px;
+}
+
+.rules li {
+  margin-bottom: 10px;
+}
+
+.setting {
+  margin: 0 0 16px;
+}
+
+.setting-label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  margin: -3px;
+}
+
+.seg button {
+  flex: 1 1 auto;
+  min-height: 48px;
+  margin: 3px;
+  font-size: 18px;
+}
+
+.setting-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.menu-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-gap: 8px;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.menu-list {
+  display: grid;
+  grid-gap: 8px;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.menu-list button {
+  min-height: 60px;
+  font-size: 20px;
+  text-align: left;
+  padding: 0 16px;
+}
+
+/* ---- full-screen pages: computer friends, join keypad, waiting room ---------- */
+
+.screen {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 5;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: #fff;
+  padding: 12px;
+}
+
+.col {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 8px 4px 24px;
+  display: grid;
+  grid-gap: 14px;
+  gap: 14px;
+}
+
+.col.narrow {
+  max-width: 420px;
+}
+
+.screen h2 {
+  margin: 0;
+  font-size: 30px;
+}
+
+.screen h3 {
+  margin: 6px 0 0;
+  font-size: 20px;
+}
+
+.screen p {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.screen .setting {
+  margin: 0;
+}
+
+.screen p.small {
+  font-size: 17px;
+}
+
+.card {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 86px;
+  margin: 0 0 8px;
+  padding: 8px 12px 8px 8px;
+  text-align: left;
+}
+
+.card:active {
+  background: #fff;
+  color: #000;
+  box-shadow: inset 0 0 0 4px #000;
+}
+
+.card.next {
+  border-width: 5px;
+}
+
+.card-avatar {
+  flex: none;
+  width: 66px;
+  height: 66px;
+  margin-right: 12px;
+}
+
+.card-text {
+  display: block;
+  min-width: 0;
+}
+
+.card-title {
+  display: block;
+  font-size: 21px;
+}
+
+.card-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.card-record {
+  display: block;
+  margin-top: 2px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px 2px;
+  border: 2px solid #000;
+  border-radius: 8px;
+  background: #000;
+  color: #fff;
+  font-size: 15px;
+  vertical-align: 2px;
+}
+
+.badge.plain {
+  background: #fff;
+  color: #000;
+}
+
+#lobby-host,
+#lobby-guest {
+  display: grid;
+  grid-gap: 12px;
+  gap: 12px;
+}
+
+#lobby .url {
+  font-weight: 700;
+  word-break: break-all;
+}
+
+#lobby-status {
+  font-weight: 700;
+}
+
+.room-code {
+  font-size: 84px;
+  line-height: 1;
+  letter-spacing: 10px;
+  text-align: center;
+  padding: 14px 0 12px 10px;
+  border: 4px solid #000;
+  border-radius: 14px;
+}
+
+#lobby-pick button {
+  min-height: 60px;
+  font-size: 20px;
+}
+
+#code-boxes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-gap: 10px;
+  gap: 10px;
+}
+
+.digit {
+  display: block;
+  height: 76px;
+  border: 4px solid #000;
+  border-radius: 10px;
+  font-size: 52px;
+  line-height: 68px;
+  text-align: center;
+}
+
+#keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-gap: 10px;
+  gap: 10px;
+}
+
+#keypad button {
+  min-height: 74px;
+  font-size: 32px;
+}
+
+#keypad [data-key='del'],
+#keypad [data-key='join'] {
+  font-size: 22px;
+}
+
+/* Full-screen flash to clear e-ink ghosting. */
+#flash {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 100;
+  background: #000;
+}
+
+#flash.white {
+  background: #fff;
+}
+
+.noscript {
+  padding: 24px;
+  font-size: 22px;
+}

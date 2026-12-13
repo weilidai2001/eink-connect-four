@@ -1,0 +1,12 @@
+{
+  "name": "eink-connect-four",
+  "private": true,
+  "type": "module",
+  "description": "Connect Four for black-and-white e-ink tablets: two players on one device, two devices over the internet, or ten computer friends.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "start": "python3 -m http.server 8646",
+    "ladder": "node tools/ladder.mjs"
+  },
+  "license": "MIT"
+}
