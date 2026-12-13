@@ -358,9 +358,12 @@ button:focus-visible {
   flex: none;
 }
 
+/* The disc sits on white even in the inverted bar, so it looks the same as on the board. */
 .mini-disc {
   width: 32px;
   height: 32px;
+  background: #fff;
+  border-radius: 50%;
 }
 
 .player .face {
